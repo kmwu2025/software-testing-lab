@@ -15,3 +15,9 @@ pytest test_github_api.py -v
 
 ## CI/CD
 通过 GitHub Actions 自动运行测试，每次 push 和 pull request 触发。
+
+## 测试覆盖
+- 正常场景：3 个公开接口的参数化验证（3 组用户 × 3 组仓库）
+- 异常场景：不存在的用户/仓库返回 404
+- 边界场景：响应体结构完整性、Content-Type 格式验证
+- 共计 30 个测试用例
