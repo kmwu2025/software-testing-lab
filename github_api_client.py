@@ -4,9 +4,12 @@ GitHub REST API 客户端封装
 """
 
 import requests
+import time
 from typing import Optional, Dict, Any, List
 
 BASE_URL = "https://api.github.com"
+MAX_RETRIES = 3
+RETRY_DELAY = 2  # 基础重试间隔（秒）
 
 
 class GitHubAPIClient:
@@ -31,29 +34,29 @@ class GitHubAPIClient:
                     "text": response.text[:200]}
 
     def _request(self, url: str) -> Dict[str, Any]:
-        """统一请求封装，处理网络异常"""
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            return {
-                "status_code": response.status_code,
-                "headers": dict(response.headers),
-                "body": self._safe_json(response) if response.status_code == 200 else None,
-                "error": self._safe_json(response) if response.status_code != 200 else None
-            }
-        except requests.exceptions.Timeout:
-            return {
-                "status_code": None,
-                "headers": {},
-                "body": None,
-                "error": {"message": "Request timed out"}
-            }
-        except requests.exceptions.ConnectionError as e:
-            return {
-                "status_code": None,
-                "headers": {},
-                "body": None,
-                "error": {"message": f"Connection error: {str(e)}"}
-            }
+        """统一请求封装，处理网络异常，支持自动重试"""
+        last_error = None
+        for attempt in range(self.max_retries):
+            try:
+                response = self.session.get(url, timeout=self.timeout)
+                return {
+                    "status_code": response.status_code,
+                    "headers": dict(response.headers),
+                    "body": self._safe_json(response) if response.status_code == 200 else None,
+                    "error": self._safe_json(response) if response.status_code != 200 else None
+                }
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                last_error = e
+                if attempt < self.max_retries - 1:
+                    # 指数退避策略：第 i 次重试等待 2^(i+1) 秒
+                    wait_time = RETRY_DELAY ** (attempt + 1)
+                    time.sleep(wait_time)
+        return {
+            "status_code": None,
+            "headers": {},
+            "body": None,
+            "error": {"message": f"Request failed after {self.max_retries} retries: {str(last_error)}"}
+        }
 
     def get_user(self, username: str) -> Dict[str, Any]:
         """获取 GitHub 用户信息
